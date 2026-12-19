@@ -2,6 +2,7 @@
 #include "../conf/conf.h"
 #include <QThread>
 #include <QAtomicInt>
+#include <QDebug>
 
 DataBaseManager* DataBaseManager::m_instance = nullptr;
 
@@ -26,46 +27,72 @@ DataBaseManager::DataBaseManager() : m_activeConnections(0)
     Config* pConf = Config::instance();
     if (!pConf) return;
 
-    // 达梦数据库 (systemId == 1)
-    m_data.db = QSqlDatabase::addDatabase(pConf->data().dmsql.driverType, "dm_connection");
-    m_data.db.setDatabaseName(pConf->data().dmsql.dbname);
-    m_data.db.setPort(pConf->data().dmsql.port);
-    m_data.db.setHostName(pConf->data().dmsql.host);
-    m_data.db.setUserName(pConf->data().dmsql.user);
-    m_data.db.setPassword(pConf->data().dmsql.password);
+    const DataConfig& conf = pConf->data();
 
-    // PostgreSQL (systemId == 2)
-    m_data.pgdb = QSqlDatabase::addDatabase("QPSQL", "pgsql_connection");
-    m_data.pgdb.setDatabaseName(pConf->data().pgsql.dbname);
-    m_data.pgdb.setPort(pConf->data().pgsql.port);
-    m_data.pgdb.setHostName(pConf->data().pgsql.host);
-    m_data.pgdb.setUserName(pConf->data().pgsql.user);
-    m_data.pgdb.setPassword(pConf->data().pgsql.password);
+    // 达梦（systemId == 1）：仅在配置了 host/dbname 时才初始化
+    m_dmEnabled = !conf.dmsql.host.isEmpty() || !conf.dmsql.dbname.isEmpty();
+    if (m_dmEnabled) {
+        m_data.db = QSqlDatabase::addDatabase(conf.dmsql.driverType, "dm_connection");
+        m_data.db.setDatabaseName(conf.dmsql.dbname);
+        m_data.db.setPort(conf.dmsql.port);
+        m_data.db.setHostName(conf.dmsql.host);
+        m_data.db.setUserName(conf.dmsql.user);
+        m_data.db.setPassword(conf.dmsql.password);
+    }
 
-    // MySQL
-    m_data.mysqldb = QSqlDatabase::addDatabase("QMYSQL", "mysql_connection");
-    m_data.mysqldb.setDatabaseName(pConf->data().mysql.dbname);
-    m_data.mysqldb.setPort(pConf->data().mysql.port);
-    m_data.mysqldb.setHostName(pConf->data().mysql.host);
-    m_data.mysqldb.setUserName(pConf->data().mysql.user);
-    m_data.mysqldb.setPassword(pConf->data().mysql.password);
+    // PostgreSQL（systemId == 2）：仅在配置了 host/dbname 时才初始化
+    m_pgEnabled = !conf.pgsql.host.isEmpty() || !conf.pgsql.dbname.isEmpty();
+    if (m_pgEnabled) {
+        m_data.pgdb = QSqlDatabase::addDatabase("QPSQL", "pgsql_connection");
+        m_data.pgdb.setDatabaseName(conf.pgsql.dbname);
+        m_data.pgdb.setPort(conf.pgsql.port);
+        m_data.pgdb.setHostName(conf.pgsql.host);
+        m_data.pgdb.setUserName(conf.pgsql.user);
+        m_data.pgdb.setPassword(conf.pgsql.password);
+    }
+
+    // MySQL：仅在配置了 host/dbname 时才初始化
+    m_mysqlEnabled = !conf.mysql.host.isEmpty() || !conf.mysql.dbname.isEmpty();
+    if (m_mysqlEnabled) {
+        m_data.mysqldb = QSqlDatabase::addDatabase("QMYSQL", "mysql_connection");
+        m_data.mysqldb.setDatabaseName(conf.mysql.dbname);
+        m_data.mysqldb.setPort(conf.mysql.port);
+        m_data.mysqldb.setHostName(conf.mysql.host);
+        m_data.mysqldb.setUserName(conf.mysql.user);
+        m_data.mysqldb.setPassword(conf.mysql.password);
+    }
 }
 
 bool DataBaseManager::connect()
 {
-    bool okDM = m_data.db.open();
-    if (okDM) qInfo("DM8 connected successfully");
-    else qWarning() << "DM8 connection failed:" << m_data.db.lastError().text();
+    bool anyConnected = false;
 
-    bool okPG = m_data.pgdb.open();
-    if (okPG) qInfo("PostgreSQL connected successfully");
-    else qWarning() << "PostgreSQL connection failed:" << m_data.pgdb.lastError().text();
+    if (m_dmEnabled) {
+        bool ok = m_data.db.open();
+        if (ok) qInfo("DM8 connected successfully");
+        else qWarning() << "DM8 connection failed:" << m_data.db.lastError().text();
+        anyConnected = anyConnected || ok;
+    }
 
-    bool okMySQL = m_data.mysqldb.open();
-    if (okMySQL) qInfo("MySQL connected successfully");
-    else qWarning() << "MySQL connection failed:" << m_data.mysqldb.lastError().text();
+    if (m_pgEnabled) {
+        bool ok = m_data.pgdb.open();
+        if (ok) qInfo("PostgreSQL connected successfully");
+        else qWarning() << "PostgreSQL connection failed:" << m_data.pgdb.lastError().text();
+        anyConnected = anyConnected || ok;
+    }
 
-    return okDM || okPG || okMySQL;
+    if (m_mysqlEnabled) {
+        bool ok = m_data.mysqldb.open();
+        if (ok) qInfo("MySQL connected successfully");
+        else qWarning() << "MySQL connection failed:" << m_data.mysqldb.lastError().text();
+        anyConnected = anyConnected || ok;
+    }
+
+    if (!m_dmEnabled && !m_pgEnabled && !m_mysqlEnabled) {
+        qWarning() << "DataBaseManager: 没有配置任何数据库(mysql/pgsql/dmsql)";
+    }
+
+    return anyConnected;
 }
 
 QSqlDatabase DataBaseManager::createConnection(int systemId) const
@@ -123,6 +150,13 @@ QSqlDatabase DataBaseManager::createConnection(int systemId) const
 
 QSqlDatabase DataBaseManager::db(int systemId)
 {
+    // 该库未在 config 中配置启用时，直接返回无效连接（不创建线程本地连接）
+    const bool enabled = (systemId == 1) ? m_dmEnabled
+                       : (systemId == 2) ? m_pgEnabled
+                                         : m_mysqlEnabled;
+    if (!enabled)
+        return QSqlDatabase();
+
     // 非主线程使用线程本地连接（QThreadStorage 自动管理生命周期）
     if (m_threadLocalDb.hasLocalData()) {
         QSqlDatabase& cached = m_threadLocalDb.localData();
@@ -165,11 +199,10 @@ int DataBaseManager::maxConnections() const
     Config* pConf = Config::instance();
     if (!pConf) return 10;
 
-    // 取三个数据库配置中的最大值作为总限制
-    int max = pConf->data().dmsql.maxConnections;
-    if (pConf->data().pgsql.maxConnections > max)
-        max = pConf->data().pgsql.maxConnections;
-    if (pConf->data().mysql.maxConnections > max)
-        max = pConf->data().mysql.maxConnections;
-    return max;
+    // 仅在已启用的库之间取最大连接数上限
+    int max = 0;
+    if (m_dmEnabled)    max = qMax(max, pConf->data().dmsql.maxConnections);
+    if (m_pgEnabled)    max = qMax(max, pConf->data().pgsql.maxConnections);
+    if (m_mysqlEnabled) max = qMax(max, pConf->data().mysql.maxConnections);
+    return max > 0 ? max : 10;
 }

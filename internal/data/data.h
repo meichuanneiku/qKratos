@@ -45,6 +45,11 @@ private:
 
     // 连接计数器
     QAtomicInt m_activeConnections;
+
+    // 是否已配置并启用对应数据库（按 config 决定，未配置的库不再初始化/连接）
+    bool m_dmEnabled = false;
+    bool m_pgEnabled = false;
+    bool m_mysqlEnabled = false;
 };
 
 #endif // DATA_H
