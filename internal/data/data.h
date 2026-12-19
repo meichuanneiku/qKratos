@@ -27,6 +27,11 @@ public:
     const Data& data() const { return m_data; }
     QSqlDatabase db(int systemId = 1);
 
+    // 清理“当前线程”创建的线程本地 DB 连接（须在连接所属线程内调用）：
+    // 释放本地句柄并 removeDatabase，确保连接的 socket 在本线程内销毁，
+    // 避免退出时被主线程的全局连接注册表跨线程销毁导致崩溃。
+    void cleanupThreadConnections();
+
     // 连接数监控
     int activeConnections() const { return m_activeConnections.load(); }
     int maxConnections() const;

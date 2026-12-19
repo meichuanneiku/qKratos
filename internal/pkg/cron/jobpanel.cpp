@@ -7,6 +7,7 @@
 
 #include "../../../internal/server/websocket_server.h"
 #include "../../../internal/biz/user/user_biz.h"
+#include "../../../internal/data/data.h"
 
 void JobPanel::deviceParam(QString cronExpr)
 {
@@ -49,6 +50,9 @@ void JobPanel::deviceParam(QString cronExpr)
                 ws->updateClientData(client, wsJson);
                 ws->sendText(client, QJsonDocument(response).toJson(QJsonDocument::Compact));
             }
+
+            // 清理本(池)线程创建的线程本地 DB 连接，避免退出时被主线程跨线程销毁 socket
+            DataBaseManager::instance()->cleanupThreadConnections();
         });
     });
 }

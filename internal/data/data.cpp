@@ -206,3 +206,20 @@ int DataBaseManager::maxConnections() const
     if (m_mysqlEnabled) max = qMax(max, pConf->data().mysql.maxConnections);
     return max > 0 ? max : 10;
 }
+void DataBaseManager::cleanupThreadConnections()
+{
+    // 必须在“连接所属线程”内调用：先释放本地句柄，再按命名规则移除连接，
+    // 使连接的 QTcpSocket/QNativeSocketEngine 在本线程内销毁。
+    if (m_threadLocalDb.hasLocalData()) {
+        m_threadLocalDb.setLocalData(QSqlDatabase());
+        m_activeConnections.deref();
+    }
+
+    const QString prefix = QString("thread_%1_").arg(
+        reinterpret_cast<quintptr>(QThread::currentThread()));
+    const QStringList names = QSqlDatabase::connectionNames();
+    for (const QString &name : names) {
+        if (name.startsWith(prefix))
+            QSqlDatabase::removeDatabase(name);
+    }
+}
