@@ -187,12 +187,13 @@ HTTP 请求
 所有 JSON 响应由 `responseMiddleware` 统一封装为：
 
 ```json
-{ "code": 0, "message": "成功", "data": { ... } }
+{ "code": 200, "message": "成功", "data": { ... } }
 ```
 
-- **`code` 是业务码，不是 HTTP 状态码**：成功固定为 `0`（对应 `error_code.h` 的 `Success = 0`）；HTTP 状态码仍为 `200`（用 `curl -i` 可见）。
+- **`code` 与 HTTP 状态码一致**：成功为 `200`；HTTP 状态码同为 `200`（用 `curl -i` 可见）。
 - 业务错误使用**自定义错误码（>= 1000）**：此时 HTTP 仍返回 200，`code` 为具体错误码、`message` 为对应描述（见 `http_server.cpp` 的 `responseMiddleware` / `getMessage`）。
 - 参数/鉴权等标准错误（400/401/403 等）沿用对应 HTTP 状态码。
+- 统一出口用 `response.h` 的 `Ok(data)` / `Fail(ErrorCode, data)`：`code` 全部来自 `ErrorCode` 枚举、`message` 全部来自 `errorMessage()`（两者都集中在 `error_code.h`），业务只引用枚举、不散落文案。示例：`return Ok(data);` / `return Fail(UserNotFound);`。普通 `JsonResponse(obj)` 仍按默认封装（成功 code=200、message=成功）。
 - 构造工具见 `internal/pkg/response/response.h`：`JsonResponse(obj)`、`Status(errorCode)`、`TextResponse(str)`。
 
 ---
@@ -265,7 +266,7 @@ paths["/api/v1/public/ping"] = QJsonObject{{"get", ping}};
 
     ```bash
     curl http://127.0.0.1:8080/api/v1/public/ping
-    # {"code":0,"message":"成功","data":{"status":"ok","protobuf":"ok","proto_bytes":6,"codec":"QProtoCodec / protobuf 3.11.4","server_time":"..."}}
+    # {"code":200,"message":"成功","data":{"status":"ok","protobuf":"ok","proto_bytes":6,"codec":"QProtoCodec / protobuf 3.11.4","server_time":"..."}}
     ```
     `data.protobuf == "ok"` 即表示 protobuf 集成正常。
 - **运行期动态解析**：`QProtoSchema` 可加载 `.pb` 描述符集，`QProtoMessage` 按字段名读写（适合字段不定的报文，如遥测）。

@@ -29,6 +29,28 @@ inline QHttpServerResponse JsonResponse(const QJsonArray &arr,
     return JsonResponse(QJsonDocument(arr), status);
 }
 
+// 统一成功响应：code=Success(200)，message 取自集中定义，data 为业务数据
+inline QHttpServerResponse Ok(const QJsonObject &data = QJsonObject())
+{
+    QJsonObject obj;
+    obj["__wrap"] = true;
+    obj["code"] = static_cast<int>(Success);
+    obj["message"] = errorMessage(Success);
+    obj["data"] = data;
+    return JsonResponse(obj);
+}
+
+// 统一失败响应：code/message 均取自集中定义（ErrorCode + errorMessage），data 可选
+inline QHttpServerResponse Fail(ErrorCode code, const QJsonObject &data = QJsonObject())
+{
+    QJsonObject obj;
+    obj["__wrap"] = true;
+    obj["code"] = static_cast<int>(code);
+    obj["message"] = errorMessage(code);
+    obj["data"] = data;
+    return JsonResponse(obj);
+}
+
 inline QHttpServerResponse TextResponse(const QString &text,
                                 QHttpServerResponse::StatusCode status = QHttpServerResponse::StatusCode::Ok)
 {

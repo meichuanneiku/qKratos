@@ -156,15 +156,26 @@ QHttpServerResponse HttpServer::responseMiddleware(QHttpServerResponse &&r, cons
         bool isCustomErrorCode = status >= 1000;
 
         QJsonObject unified;
-        unified["code"] = isCustomErrorCode ? status : 0;
-        unified["message"] = getMessage(status);
 
         QJsonParseError err;
         QJsonDocument doc = QJsonDocument::fromJson(r.data(), &err);
-        if (err.error == QJsonParseError::NoError && doc.isObject()) {
-            unified["data"] = doc.object();
+        QJsonObject body = (err.error == QJsonParseError::NoError && doc.isObject())
+                               ? doc.object()
+                               : QJsonObject{};
+
+        if (body.value("__wrap").toBool()) {
+            // 业务自定义响应（BizResponse）：直接采用其中的 code / message / data
+            unified["code"] = body.value("code").toInt(status);
+            unified["message"] = body.value("message").toString(getMessage(status));
+            if (body.contains("data"))
+                unified["data"] = body.value("data");
+            else
+                unified["data"] = QJsonObject{};
         } else {
-            unified["data"] = QJsonObject{};
+            // 默认封装：code=HTTP 状态码，message=getMessage(status)，data=业务裸数据
+            unified["code"] = status;
+            unified["message"] = getMessage(status);
+            unified["data"] = body;
         }
 
         // 自定义错误码始终返回 HTTP 200，错误信息在 JSON body 中
@@ -185,20 +196,7 @@ QHttpServerResponse HttpServer::loggingMiddleware(QHttpServerResponse &&r, const
 
 QString HttpServer::getMessage(int status)
 {
-    switch (status) {
-    case 200: return QStringLiteral("成功");
-    case 400: return QStringLiteral("请求参数错误");
-    case 401: return QStringLiteral("未授权");
-    case 403: return QStringLiteral("禁止访问");
-    case 404: return QStringLiteral("资源不存在");
-    case 405: return QStringLiteral("方法不允许");
-    case 500: return QStringLiteral("服务器错误");
-
-    case UserNameEmpty:     return "用户名不能为空";
-    case UserNotFound:      return "用户名或密码不正确";
-    case Unauthorized:      return "认证数据不可为空";
-    case InvalidParams:     return "无效的参数";
-    default:  return QStringLiteral("未知错误");
-    }
+    // 消息统一来自集中定义 errorMessage（internal/pkg/error/error_code.h）
+    return qKratos::Error::errorMessage(status);
 }
 
