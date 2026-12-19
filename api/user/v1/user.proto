@@ -1,0 +1,38 @@
+// ============================================================================
+// user 模块 proto 定义（Go Kratos 约定：api/<模块>/v1/<模块>.proto）
+//
+// 用途：为 qKratos 提供 protobuf 版的请求/响应契约，配合 internal/pkg/codec
+//       在 HTTP 层按 Content-Type: application/x-protobuf 收发。
+//
+// 生成（构建期由 third_party/qprotobuf/qprotobuf.pri 自动执行 protoc）：
+//   protoc --cpp_out=<本目录> --descriptor_set_out=<本目录>/user.pb \
+//          --include_imports -I<本目录> user.proto
+// ============================================================================
+
+syntax = "proto3";
+
+package user.v1;
+
+option cc_enable_arenas = true;
+
+// 查询用户请求：复用现有 UserBiz::FindById(systemId, id)
+message GetUserRequest {
+  int32  system_id = 1;   // 系统/租户 ID（对应请求头 systemid）
+  string user_id   = 2;   // 用户 ID
+}
+
+// 查询用户响应：把业务层的 QJsonObject 序列化为 data_json 透传
+message GetUserReply {
+  int32  code      = 1;   // 业务码（0 成功）
+  string message   = 2;   // 描述
+  string data_json = 3;   // 业务数据（JSON 文本）
+}
+
+// 纯编解码自检（不依赖数据库）：回显文本
+message EchoRequest {
+  string text = 1;
+}
+
+message EchoReply {
+  string text = 1;
+}

@@ -145,6 +145,13 @@ void HttpServer::onNewConnection()
 QHttpServerResponse HttpServer::responseMiddleware(QHttpServerResponse &&r, const QHttpServerRequest &req)
 {
     try {
+        // Protobuf 请求：响应为 application/x-protobuf 二进制，原样返回，
+        // 跳过 JSON 统一封装（否则会把二进制当 JSON 解析导致损坏）。
+        const QByteArray reqCt = req.headers().value("Content-Type").toByteArray().toLower();
+        if (reqCt.startsWith("application/x-protobuf") || reqCt.startsWith("application/protobuf")) {
+            return std::move(r);
+        }
+
         int status = static_cast<int>(r.statusCode());
         bool isCustomErrorCode = status >= 1000;
 

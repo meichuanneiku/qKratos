@@ -13,6 +13,7 @@
 # Qt-es
 object_script.*.Release
 object_script.*.Debug
+object_script.*
 *_plugin_import.cpp
 /.qmake.cache
 /.qmake.stash
@@ -52,3 +53,36 @@ compile_commands.json
 *creator.user*
 
 *_qmlcache.qrc
+
+.arts/
+.codeartsdoer/
+.codegraph/
+.security/
+# 可执行文件
+*.exe
+
+# Protobuf 集成：构建产物与 protoc 生成物（由 api/<模块>/v1/*.proto 构建期生成）
+third_party/qprotobuf/protobuf/
+api/**/*.pb
+api/**/*.pb.cc
+api/**/*.pb.h
+tests/proto/Makefile
+tests/proto/*.o
+tests/proto/moc_*.cpp
+Makefile.server
+moc_predefs.h
+
+# 测试工程（本地验证用，不纳入远端版本）
+tests/
+
+# protobuf-src 测试文件（不参与 libprotobuf/protoc 编译，无需提交）
+# 注意保留：stubs/bytestream.{cc,h}（运行时）与 util/internal/type_info_test_helper.{cc,h}（参与编译），
+# 二者名字含 "test" 但不是测试；下列规则均不会命中它们。
+third_party/qprotobuf/protobuf-src/**/testdata/
+third_party/qprotobuf/protobuf-src/**/testing/
+third_party/qprotobuf/protobuf-src/**/*unittest*
+third_party/qprotobuf/protobuf-src/**/*_test.*
+third_party/qprotobuf/protobuf-src/**/*_test_util*
+third_party/qprotobuf/protobuf-src/**/*_test_*.proto
+third_party/qprotobuf/protobuf-src/**/test_*
+third_party/qprotobuf/protobuf-src/**/mock*

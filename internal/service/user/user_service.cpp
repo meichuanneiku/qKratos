@@ -2,8 +2,11 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDateTime>
 
 #include "../../pkg/middleware/auth.h"
+#include "../../pkg/codec/codec.h"
+#include "user.pb.h"   // protoc 生成（api/user/v1，由 qprotobuf.pri 构建期生成）
 
 using namespace qKratos::Middleware;
 
@@ -217,4 +220,77 @@ QJsonObject UserServiceImpl::pollAndPush(const QJsonObject &doc)
 //    auto userList = m_biz.pollAndPush();
     return {};
 
+}
+QHttpServerResponse UserServiceImpl::GetUserProto(const QHttpServerRequest& req)
+{
+    using namespace qKratos::Codec;
+
+    user::v1::GetUserRequest request;
+    QString error;
+    if (!DecodeProto(req, &request, &error)) {
+        user::v1::GetUserReply reply;
+        reply.set_code(InvalidParams);
+        reply.set_message(error.toStdString());
+        return ProtoResponse(reply);
+    }
+
+    int systemId = request.system_id();
+    if (systemId <= 0)
+        systemId = req.headers().value("systemid").toInt();
+
+    const QJsonObject user = m_biz.FindById(systemId, QString::fromStdString(request.user_id()));
+
+    user::v1::GetUserReply reply;
+    if (user.isEmpty()) {
+        reply.set_code(UserNotFound);
+        reply.set_message(QStringLiteral("用户不存在").toStdString());
+    } else {
+        reply.set_code(Success);
+        reply.set_message(QStringLiteral("成功").toStdString());
+        reply.set_data_json(QJsonDocument(user).toJson(QJsonDocument::Compact).toStdString());
+    }
+    return ProtoResponse(reply);
+}
+
+QHttpServerResponse UserServiceImpl::EchoProto(const QHttpServerRequest& req)
+{
+    using namespace qKratos::Codec;
+
+    user::v1::EchoRequest request;
+    QString error;
+    if (!DecodeProto(req, &request, &error)) {
+        user::v1::EchoReply reply;
+        reply.set_text(error.toStdString());
+        return ProtoResponse(reply, QHttpServerResponse::StatusCode::BadRequest);
+    }
+
+    user::v1::EchoReply reply;
+    reply.set_text(request.text());
+    return ProtoResponse(reply);
+}
+QHttpServerResponse UserServiceImpl::Ping(const QHttpServerRequest& req)
+{
+    Q_UNUSED(req);
+    using namespace qKratos::Codec;
+
+    // 服务端真实执行一次 protobuf 编解码往返，验证 QProtoCodec 集成是否成功
+    user::v1::EchoRequest echo;
+    echo.set_text("ping");
+    const QByteArray wire = QProtoCodec::encode(echo);
+
+    user::v1::EchoRequest decodedMsg;
+    const bool decoded = QProtoCodec::decode(wire, &decodedMsg);
+    const bool roundtripOk = decoded && decodedMsg.text() == "ping";
+
+    if (!roundtripOk)
+        return Status(UnknownError);
+
+    QJsonObject data{
+        {"status", "ok"},
+        {"protobuf", "ok"},
+        {"proto_bytes", wire.size()},
+        {"codec", "QProtoCodec / protobuf 3.11.4"},
+        {"server_time", QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")}
+    };
+    return JsonResponse(data);
 }

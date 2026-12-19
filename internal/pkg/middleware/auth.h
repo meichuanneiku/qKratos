@@ -50,7 +50,10 @@ inline QString methodToString(QHttpServerRequest::Method m) {
 
 //白名单
 inline bool authWhitelist(QString path){
-    if( path == "/api/v1/login" || path.startsWith("/api/v1/public/") || path.startsWith("/api/v1/timeout") ) {
+    if( path == "/api/v1/login"
+        || path.startsWith("/api/v1/public/")
+        || path.startsWith("/api/v1/timeout")
+        || path.startsWith("/api/v1/docs") ) {   // 在线 API 文档（Swagger）：/api/v1/docs 与 /api/v1/docs.json
         return true;
     }
     return false;

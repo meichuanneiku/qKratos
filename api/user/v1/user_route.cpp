@@ -51,4 +51,23 @@ void RegisterUserServiceRoutes(QHttpServer& server, UserServiceImpl* impl)
          QByteArray systemId = request.headers().value("systemId").toByteArray();
         return impl->UserList(systemId.toInt(), request);
     });
+
+    // ===== Protobuf 版接口（请求/响应均为 application/x-protobuf）=====
+    // 查询用户（走鉴权链路）：请求 GetUserRequest -> 业务 FindById -> 响应 GetUserReply
+    server.route("/api/v1/user/get.proto", QHttpServerRequest::Method::Post,
+                 [impl](const QHttpServerRequest& request) {
+        return impl->GetUserProto(request);
+    });
+
+    // 编解码自检（公开、无需鉴权、不依赖数据库）：回显 EchoRequest.text
+    server.route("/api/v1/public/proto/echo", QHttpServerRequest::Method::Post,
+                 [impl](const QHttpServerRequest& request) {
+        return impl->EchoProto(request);
+    });
+
+    // 健康检查（公开、无需鉴权）：服务端跑一次 protobuf 编解码往返并返回 JSON 报告
+    server.route("/api/v1/public/ping", QHttpServerRequest::Method::Get,
+                 [impl](const QHttpServerRequest& request) {
+        return impl->Ping(request);
+    });
 }

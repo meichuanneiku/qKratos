@@ -135,6 +135,41 @@ inline QJsonObject generateOpenApiSpec()
         paths["/api/v1/users/{id}"].toObject()["put"] = put;
     }
 
+    // GET /api/v1/public/ping —— 健康检查（protobuf 编解码自检）
+    {
+        QJsonObject get;
+        get["tags"] = QJsonArray{"系统"};
+        get["summary"] = "健康检查（protobuf 编解码自检）";
+        get["description"] = "服务端执行一次 protobuf 编码->解码往返并返回 JSON 报告；data.protobuf = ok 表示 protobuf 集成正常。公开接口，无需鉴权。";
+        QJsonObject responses;
+        responses["200"] = QJsonObject{{"description", "健康信息与 protobuf 自检结果"}};
+        get["responses"] = responses;
+        get["security"] = QJsonArray{};   // 覆盖全局 BearerAuth，表示公开
+
+        paths["/api/v1/public/ping"] = QJsonObject{{"get", get}};
+    }
+
+    // POST /api/v1/public/proto/echo —— Protobuf 回显自检
+    {
+        QJsonObject post;
+        post["tags"] = QJsonArray{"系统"};
+        post["summary"] = "Protobuf 回显自检";
+        post["description"] = "请求/响应体均为 application/x-protobuf（user.v1.EchoRequest / EchoReply）。公开接口，无需鉴权。";
+        post["requestBody"] = QJsonObject{
+            {"required", true},
+            {"content", QJsonObject{
+                {"application/x-protobuf", QJsonObject{
+                    {"schema", QJsonObject{{"type", "string"}, {"format", "binary"}}}
+                }}
+            }}
+        };
+        QJsonObject responses;
+        responses["200"] = QJsonObject{{"description", "回显 EchoReply（application/x-protobuf）"}};
+        post["responses"] = responses;
+        post["security"] = QJsonArray{};
+        paths["/api/v1/public/proto/echo"] = QJsonObject{{"post", post}};
+    }
+
     spec["paths"] = paths;
 
     QJsonObject components;
