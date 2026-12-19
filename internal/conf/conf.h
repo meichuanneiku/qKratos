@@ -16,6 +16,7 @@ struct ServerConfig {
     Server http;
     Server ws;
 
+    int maxThreadCount = 0;   // 线程池最大线程数（<=0 表示用默认，即 CPU 核数）
 };
 
 // Data配置结构

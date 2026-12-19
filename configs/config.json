@@ -1,5 +1,6 @@
 {
         "server": {
+                "maxThreadCount": 0,
                 "http": {
                         "addr": "0.0.0.0",
                         "port": 8080,

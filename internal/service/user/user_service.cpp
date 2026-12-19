@@ -10,10 +10,10 @@
 
 using namespace qKratos::Middleware;
 
-QHttpServerResponse UserServiceImpl::CreateUser(const QHttpServerRequest& req)
+QHttpServerResponse UserServiceImpl::CreateUser(const RequestData& req)
 {
     QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(req.body(), &err);
+    QJsonDocument doc = QJsonDocument::fromJson(req.body, &err);
     if (err.error != QJsonParseError::NoError){
         return Status(InvalidParams);
     }
@@ -22,17 +22,17 @@ QHttpServerResponse UserServiceImpl::CreateUser(const QHttpServerRequest& req)
     if (name.isEmpty())
         return Status(UserNameEmpty);
 
-    QByteArray systemId = req.headers().value("systemid").toByteArray();
+    QByteArray systemId = req.headers.value("systemid").toByteArray();
     int id = m_biz.CreateUser(systemId.toInt(), name);
 
     QJsonObject body{ {"id", id}, {"name", name} };
     return JsonResponse(body);
 }
 
-QHttpServerResponse UserServiceImpl::ListUsers(const QHttpServerRequest& request)
+QHttpServerResponse UserServiceImpl::ListUsers(const RequestData& request)
 {
-    QByteArray systemId = request.headers().value("systemid").toByteArray();
-    QUrlQuery query = request.query();
+    QByteArray systemId = request.headers.value("systemid").toByteArray();
+    QUrlQuery query = request.query;
     QString page = query.queryItemValue("page");
     if (page.isEmpty()) page = "0";
 
@@ -55,15 +55,15 @@ QHttpServerResponse UserServiceImpl::UpdateUserById(const int& systemId, quint64
     return JsonResponse(obj);
 }
 
-QHttpServerResponse UserServiceImpl::UpdateUser(const QHttpServerRequest& request)
+QHttpServerResponse UserServiceImpl::UpdateUser(const RequestData& request)
 {
     QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(request.body(), &err);
+    QJsonDocument doc = QJsonDocument::fromJson(request.body, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         return Status(InvalidParams);
     }
 
-    QByteArray systemId = request.headers().value("systemid").toByteArray();
+    QByteArray systemId = request.headers.value("systemid").toByteArray();
     QJsonObject obj = doc.object();
     if (!obj.contains("YHID")) return Status(UserIdEmpty);
 
@@ -113,21 +113,21 @@ QHttpServerResponse UserServiceImpl::DeleteUser(const int &id)
     return Status();
 }
 
-QHttpServerResponse UserServiceImpl::GetUserByIdDirect(const QHttpServerRequest &request)
+QHttpServerResponse UserServiceImpl::GetUserByIdDirect(const RequestData &request)
 {
-    QUrlQuery query  = request.query();
+    QUrlQuery query  = request.query;
    if(!query.hasQueryItem("id")){
         return Status(UserIdEmpty);
    }
    QString id = query.queryItemValue("id");
 
-   QByteArray systemId = request.headers().value("systemid").toByteArray();
+   QByteArray systemId = request.headers.value("systemid").toByteArray();
    return GetUserByIdDirect(systemId.toInt(), id);
 }
 
-QHttpServerResponse UserServiceImpl::GetProfile(const QHttpServerRequest &request)
+QHttpServerResponse UserServiceImpl::GetProfile(const RequestData &request)
 {
-    QVariant userVar = currentUser();
+    QVariant userVar = request.user;
     if (!userVar.isValid()) {
         return Status(Unauthorized);
     }
@@ -142,11 +142,11 @@ QHttpServerResponse UserServiceImpl::GetProfile(const QHttpServerRequest &reques
     return JsonResponse(data);
 }
 
-QHttpServerResponse UserServiceImpl::Login(const int &systemId, const QHttpServerRequest &request)
+QHttpServerResponse UserServiceImpl::Login(const int &systemId, const RequestData &request)
 {
     // 1. 解析请求体
     QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(request.body(), &err);
+    QJsonDocument doc = QJsonDocument::fromJson(request.body, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         return Status(InvalidParams);  // 自定义错误码：参数错误
     }
@@ -171,11 +171,11 @@ QHttpServerResponse UserServiceImpl::Login(const int &systemId, const QString &u
     return JsonResponse(login.data);
 }
 
-QHttpServerResponse UserServiceImpl::UserList(const int &systemId, const QHttpServerRequest &request)
+QHttpServerResponse UserServiceImpl::UserList(const int &systemId, const RequestData &request)
 {
     // 1. 解析请求体
     QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(request.body(), &err);
+    QJsonDocument doc = QJsonDocument::fromJson(request.body, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         return Status(InvalidParams);  // 自定义错误码：参数错误
     }
@@ -208,26 +208,22 @@ QHttpServerResponse UserServiceImpl::UserList(const int &systemId, const QString
 QJsonObject UserServiceImpl::pollAndPush(const QJsonObject &doc)
 {
     int SJJG = doc["params"]["SJJG"].toInt();
-    //    auto xhdIdArr = doc["params"]["XHDIDLB"].toArray();
     QStringList xhdIdList;
     for (const auto &val : doc["params"]["XHDIDLB"].toArray()) {
         xhdIdList << val.toString();
     }
-//    QString currentTime =  QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
-
-
-
-//    auto userList = m_biz.pollAndPush();
+    Q_UNUSED(SJJG);
+    Q_UNUSED(xhdIdList);
     return {};
-
 }
-QHttpServerResponse UserServiceImpl::GetUserProto(const QHttpServerRequest& req)
+
+QHttpServerResponse UserServiceImpl::GetUserProto(const RequestData& req)
 {
     using namespace qKratos::Codec;
 
     user::v1::GetUserRequest request;
     QString error;
-    if (!DecodeProto(req, &request, &error)) {
+    if (!DecodeProto(req.body, &request, &error)) {
         user::v1::GetUserReply reply;
         reply.set_code(InvalidParams);
         reply.set_message(error.toStdString());
@@ -236,7 +232,7 @@ QHttpServerResponse UserServiceImpl::GetUserProto(const QHttpServerRequest& req)
 
     int systemId = request.system_id();
     if (systemId <= 0)
-        systemId = req.headers().value("systemid").toInt();
+        systemId = req.headers.value("systemid").toInt();
 
     const QJsonObject user = m_biz.FindById(systemId, QString::fromStdString(request.user_id()));
 
@@ -252,13 +248,13 @@ QHttpServerResponse UserServiceImpl::GetUserProto(const QHttpServerRequest& req)
     return ProtoResponse(reply);
 }
 
-QHttpServerResponse UserServiceImpl::EchoProto(const QHttpServerRequest& req)
+QHttpServerResponse UserServiceImpl::EchoProto(const RequestData& req)
 {
     using namespace qKratos::Codec;
 
     user::v1::EchoRequest request;
     QString error;
-    if (!DecodeProto(req, &request, &error)) {
+    if (!DecodeProto(req.body, &request, &error)) {
         user::v1::EchoReply reply;
         reply.set_text(error.toStdString());
         return ProtoResponse(reply, QHttpServerResponse::StatusCode::BadRequest);
@@ -268,7 +264,8 @@ QHttpServerResponse UserServiceImpl::EchoProto(const QHttpServerRequest& req)
     reply.set_text(request.text());
     return ProtoResponse(reply);
 }
-QHttpServerResponse UserServiceImpl::Ping(const QHttpServerRequest& req)
+
+QHttpServerResponse UserServiceImpl::Ping(const RequestData& req)
 {
     Q_UNUSED(req);
     using namespace qKratos::Codec;

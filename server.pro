@@ -26,6 +26,7 @@ SOURCES += \
         internal/pkg/cache/redis.cpp \
         internal/pkg/casbin/casbin_dm_adapter.cpp \
         internal/pkg/codec/codec.cpp \
+        internal/pkg/http/request_data.cpp \
         internal/pkg/cron/cron_scheduler.cpp \
         internal/pkg/cron/jobpanel.cpp \
         internal/pkg/jwt/jwt.cpp \
@@ -49,6 +50,7 @@ HEADERS += \
     internal/data/user/user_repo.h \
     internal/pkg/casbin/casbin_dm_adapter.h \
     internal/pkg/codec/codec.h \
+    internal/pkg/http/request_data.h \
     internal/pkg/cron/cron_scheduler.h \
     internal/pkg/cron/jobpanel.h \
     internal/pkg/error/error_code.h \

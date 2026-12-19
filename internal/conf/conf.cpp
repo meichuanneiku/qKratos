@@ -53,6 +53,7 @@ bool Config::load(const QString& inputPath)
 
     auto root = doc.object();
     auto server = root["server"].toObject();
+    m_server.maxThreadCount = server["maxThreadCount"].toInt(0);
     auto http = server["http"].toObject();
     m_server.http.addr = http["addr"].toString("0.0.0.0");
     m_server.http.port = http["port"].toInt(8888);

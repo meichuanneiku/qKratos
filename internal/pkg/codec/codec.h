@@ -52,6 +52,25 @@ bool DecodeProto(const QHttpServerRequest &req, Msg *out, QString *error = nullp
     return true;
 }
 
+// 按原始字节解码（用于已在 HTTP 线程提取 body 的场景）
+template <typename Msg>
+bool DecodeProto(const QByteArray &body, Msg *out, QString *error = nullptr)
+{
+    if (error)
+        error->clear();
+    if (!out) {
+        if (error)
+            *error = QStringLiteral("输出消息为空");
+        return false;
+    }
+    if (!QProtoCodec::decode(body, out)) {
+        if (error)
+            *error = QStringLiteral("protobuf 解码失败（%1 字节）").arg(body.size());
+        return false;
+    }
+    return true;
+}
+
 // 将 protobuf 消息编码为 application/x-protobuf 响应。
 template <typename Msg>
 QHttpServerResponse ProtoResponse(
