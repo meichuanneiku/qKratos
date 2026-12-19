@@ -9,29 +9,17 @@ using namespace qKratos::Middleware;
 void HttpServer::init(const int &timeout)
 {
     m_server.afterRequest([timeout](QHttpServerResponse&& resp, const QHttpServerRequest&req) {
-        // 允许的源，* 表示允许所有源
+        // 允许的源 / 请求头 / 方法
         resp.setHeader("Access-Control-Allow-Origin", "*");
-        // 允许的请求头
         resp.setHeader("Access-Control-Allow-Headers", "*");
-        // 允许的请求方法
         resp.setHeader("Access-Control-Allow-Methods", "*");
-        // 预检请求的有效期（秒）
-        //            resp.setHeader("Access-Control-Max-Age", QString::number(timeout).toUtf8());
 
         QHttpServerResponse r = std::move(resp);
 
         r = authMiddleware()(std::move(r), req);  // Auth
-        //        r = loggingMiddleware(std::move(r), req);  // Logging
         r = responseMiddleware(std::move(r), req);  // 统一格式 + Recovery
         return r;
     });
-
-    connect(&m_server, &QHttpServer::newWebSocketConnection, this, &HttpServer::onNewConnection);
-}
-
-void HttpServer::initWebSocket()
-{
-    connect(&m_server, &QHttpServer::newWebSocketConnection, this, &HttpServer::onNewConnection);
 }
 
 #else
@@ -39,14 +27,10 @@ HttpServer::HttpServer(const int &timeout, QObject *parent): QObject(parent)
 {
     m_server.afterRequest([timeout](QHttpServerResponse&& resp, const QHttpServerRequest&req) {
 
-        // 允许的源，* 表示允许所有源
+        // 允许的源 / 请求头 / 方法
         resp.setHeader("Access-Control-Allow-Origin", "*");
-        // 允许的请求头
         resp.setHeader("Access-Control-Allow-Headers", "*");
-        // 允许的请求方法
         resp.setHeader("Access-Control-Allow-Methods", "*");
-        // 预检请求的有效期（秒）
-//        resp.setHeader("Access-Control-Max-Age", QString::number(timeout).toUtf8());
 
         QHttpServerResponse r = std::move(resp);
 
@@ -55,17 +39,10 @@ HttpServer::HttpServer(const int &timeout, QObject *parent): QObject(parent)
         r = responseMiddleware(std::move(r), req);  // 统一格式 + Recovery
         return r;
     });
-
-    connect(&m_server, &QHttpServer::newWebSocketConnection, this, &HttpServer::onNewConnection);
 }
 #endif
 
-HttpServer::~HttpServer()
-{
-    // 释放所有客户端连接对象的内存
-    m_webClientB.clear();
-    qDeleteAll(m_webClients);
-}
+HttpServer::~HttpServer() = default;
 
 bool HttpServer::listen(const QString &address, const quint16 &port)
 {
@@ -74,72 +51,6 @@ bool HttpServer::listen(const QString &address, const quint16 &port)
     }
     qDebug() << QString(" Running on http://%2:%1").arg(port).arg(address);
     return true;
-}
-
-void HttpServer::onNewConnection()
-{
-    // 获取新连接的 WebSocket 对象
-    QWebSocket *pSocket = m_server.nextPendingWebSocketConnection();
-    // 输出新连接的客户端的 IP 地址信息
-    qDebug() << "New WebSocket connection:" << pSocket->peerAddress().toString();
-
-    // 连接接收到文本消息信号到处理函数，
-    //原则上接收到数据要放到具体的处理类中单独处理
-    connect(pSocket, &QWebSocket::textMessageReceived, this, [=](const QString &message){
-        // 输出接收到的消息内容
-        qDebug() << "Received message2:" << message;
-        //解析json，判断json中的type，调用具体的处理方法
-        QJsonObject msg = QJsonDocument::fromJson(message.toUtf8()).object();
-        if(msg["type"].toString() == "deviceParam"){
-
-             // 仅添加新客户端，不修改已有数据
-            m_webClientB = AppContext::instance().webSocketListB();
-            if (!msg.contains("params")){
-                return ;
-            }
-
-            if (msg["content"].toString() == "start"){
-                QJsonObject params = msg["params"].toObject();
-                if(!params.contains("index")){
-                    params["index"] = 0;
-                }
-                m_webClientB.insert(pSocket, params);
-            }
-            else if(msg["content"].toString() == "close"){
-                m_webClientB.remove(pSocket);
-                m_webClients.removeOne(pSocket);
-                pSocket->deleteLater();
-            }
-
-#if HTTPSERVER_INSTANCE
-
-#else
-            AppContext::instance().setWebSocketB(m_webClientB);
-#endif
-
-        }
-    });
-
-    // 连接客户端断开连接信号到处理函数
-    connect(pSocket, &QWebSocket::disconnected, this, [=](){
-
-        if(m_webClients.contains(pSocket)){
-            m_webClients.removeOne(pSocket);
-        }
-        if(m_webClientB.contains(pSocket)){
-            m_webClientB.remove(pSocket);
-        }
-        // 释放断开连接的客户端对象的内存
-        pSocket->deleteLater();
-
-#if HTTPSERVER_INSTANCE
-
-#else
-            AppContext::instance().setWebSocketB(m_webClientB);
-#endif
-    });
-
-    m_webClients << pSocket;
 }
 
 QHttpServerResponse HttpServer::responseMiddleware(QHttpServerResponse &&r, const QHttpServerRequest &req)
@@ -164,7 +75,7 @@ QHttpServerResponse HttpServer::responseMiddleware(QHttpServerResponse &&r, cons
                                : QJsonObject{};
 
         if (body.value("__wrap").toBool()) {
-            // 业务自定义响应（BizResponse）：直接采用其中的 code / message / data
+            // 业务统一响应（Ok/Fail）：直接采用其中的 code / message / data
             unified["code"] = body.value("code").toInt(status);
             unified["message"] = body.value("message").toString(getMessage(status));
             if (body.contains("data"))
@@ -199,4 +110,3 @@ QString HttpServer::getMessage(int status)
     // 消息统一来自集中定义 errorMessage（internal/pkg/error/error_code.h）
     return qKratos::Error::errorMessage(status);
 }
-

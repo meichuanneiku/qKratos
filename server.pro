@@ -31,6 +31,7 @@ SOURCES += \
         internal/pkg/jwt/jwt.cpp \
         internal/pkg/log/logger.cpp \
         internal/server/http_server.cpp \
+        internal/server/websocket_server.cpp \
         internal/service/run_analyze/runanalyzeserviceimpl.cpp \
         internal/service/user/user_service.cpp
 
@@ -58,6 +59,7 @@ HEADERS += \
     internal/pkg/permission/data_scope.h \
     internal/pkg/response/response.h \
     internal/server/http_server.h \
+    internal/server/websocket_server.h \
     internal/service/run_analyze/runanalyzeserviceimpl.h \
     internal/service/user/user_service.h
 

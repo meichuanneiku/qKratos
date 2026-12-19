@@ -9,7 +9,8 @@ struct ServerConfig {
     struct Server {
         QString addr;
         int     port;
-        int     timeout;
+        int     timeout = 0;
+        bool    requireSubscribe = true;   // 仅 ws：是否需要前端先发 deviceParam/start 订阅才纳入客户端
     };
 
     Server http;

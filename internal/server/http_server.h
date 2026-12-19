@@ -6,8 +6,8 @@
 #include <QJsonParseError>
 #include <QJsonObject>
 #include <QDebug>
-#include <QtWebSockets/QWebSocket>
 
+// HTTP 服务封装（不包含 WebSocket，WebSocket 由独立线程的 WebSocketServer 负责）
 class HttpServer : public QObject
 {
     Q_OBJECT
@@ -20,13 +20,9 @@ public:
     }
 
     void init(const int &timeout = 2000);
-
-    void initWebSocket();
 #else
     HttpServer(const int &timeout = 2000, QObject *parent= nullptr);
 #endif
-
-
 
     ~HttpServer();
 
@@ -40,12 +36,6 @@ public:
 
     QHttpServer& server() { return m_server; }
 
-
-    QMap<QWebSocket *, QJsonObject> getWebSocketMap(){return  m_webClientB; }
-public slots:
-    // 处理新的 WebSocket 连接的槽函数
-    void onNewConnection();
-
 private:
 #if HTTPSERVER_INSTANCE
     HttpServer() = default;
@@ -55,10 +45,6 @@ private:
     static QString getMessage(int status);
 
     QHttpServer m_server;
-
-    // 存储所有连接的客户端的列表
-    QList<QWebSocket *> m_webClients;
-    QMap<QWebSocket *, QJsonObject> m_webClientB;
 };
 
 #endif // HTTPSERVER_H

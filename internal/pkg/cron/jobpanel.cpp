@@ -5,7 +5,7 @@
 #include <QtConcurrent>
 #include <QMetaObject>
 
-#include "../../../internal/server/http_server.h"
+#include "../../../internal/server/websocket_server.h"
 #include "../../../internal/biz/user/user_biz.h"
 
 void JobPanel::deviceParam(QString cronExpr)
@@ -19,45 +19,36 @@ void JobPanel::deviceParam(QString cronExpr)
     }
 
     m_sDeviceParamId = scheduler->addJob(cronExpr.toStdString(), [=]() {
-        // 使用 QtConcurrent 在线程池中异步执行 DB 查询和推送
+        // 线程池异步执行 DB 查询；WebSocket 发送经 WebSocketServer 切回其所属线程，线程安全
         QtConcurrent::run([=]() {
-#if HTTPSERVER_INSTANCE
-            auto webSocketMap = HttpServer::instance().getWebSocketMap();
-#else
-            auto webSocketMap = AppContext::instance().webSocketListB();
-#endif
-            qDebug()<< "webSocketMap count = " << webSocketMap.count();
+            WebSocketServer* ws = WebSocketServer::instance();
+            if (!ws) return;
 
-            QMapIterator<QWebSocket *, QJsonObject> i(webSocketMap);
-            while (i.hasNext()) {
-                i.next();
+            const auto clients = ws->snapshot();
+            qDebug() << "ws client count =" << clients.size();
 
-                QJsonObject wsJson = i.value();
-
-                qDebug()<< "i.key() = "<<i.key()<<"         index = " << wsJson["index"];
+            for (const auto& item : clients) {
+                QWebSocket* client = item.first;
+                QJsonObject wsJson = item.second;
 
                 UserBiz bizUser;
-                JsonObjectResult jResult = bizUser.deviceParamPush(i.value());
-                QJsonObject data  = jResult.data;
+                JsonObjectResult jResult = bizUser.deviceParamPush(wsJson);
 
                 QJsonObject response;
                 response["type"] = "deviceParam";
-                response["data"] = data;
-                if(jResult.isSuccess()){
+                response["data"] = jResult.data;
+                if (jResult.isSuccess()) {
                     response["code"] = 200;
                     response["message"] = "成功";
-                }else{
+                } else {
                     response["code"] = jResult.errorCode;
                     response["message"] = "失败";
                 }
 
                 wsJson["index"] = 1;
-                webSocketMap[i.key()] = wsJson;
-                AppContext::instance().setWebSocketB(webSocketMap);
-
-                i.key()->sendTextMessage(QJsonDocument(response).toJson(QJsonDocument::Compact));
+                ws->updateClientData(client, wsJson);
+                ws->sendText(client, QJsonDocument(response).toJson(QJsonDocument::Compact));
             }
         });
     });
-
 }

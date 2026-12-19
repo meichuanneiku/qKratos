@@ -2,8 +2,13 @@
 #include <QCommandLineParser>
 #include <QDebug>
 #include <QDir>
+#include <QThread>
+#include <QThreadPool>
+#include <QMetaObject>
+#include <memory>
 
 #include "../../internal/server/http_server.h"
+#include "../../internal/server/websocket_server.h"
 #include "../../internal/service/user/user_service.h"
 #include "../../api/user/v1/user_route.h"
 #include "../../internal/conf/conf.h"
@@ -79,22 +84,64 @@ int main(int argc, char *argv[])
     if(!HttpServer::instance().listen(serverConfig.http.addr, serverConfig.http.port)){
         return -1;
     }
+
 #else
-    HttpServer server(serverConfig.http.timeout);
-
-    static UserServiceImpl userService;
-    server.registerService(&userService, RegisterUserServiceRoutes);
-
-    RegisterDocsRoutes(server.server());
-    // 以后加角色、部门等模块只加一行
-    // server.registerService(new RoleServiceImpl, RegisterRoleServiceRoutes);
-
-    if(!server.listen(serverConfig.http.addr, serverConfig.http.port)){
-        return -1;
-    }
+    // HTTP 服务放到独立线程：主线程只跑事件循环/定时调度/WS 协调，不被 HTTP 业务阻塞
+    struct HttpContext {
+        HttpServer *server = nullptr;
+        UserServiceImpl *service = nullptr;
+    };
+    auto httpCtx = std::make_shared<HttpContext>();
+    QThread *httpThread = new QThread();
+    QObject::connect(httpThread, &QThread::started, [httpCtx, serverConfig]() {
+        httpCtx->service = new UserServiceImpl();
+        httpCtx->server = new HttpServer(serverConfig.http.timeout);   // 在 HTTP 线程内创建，其 QHttpServer 归属该线程
+        httpCtx->server->registerService(httpCtx->service, RegisterUserServiceRoutes);
+        RegisterDocsRoutes(httpCtx->server->server());
+        // 以后加角色、部门等模块只加一行
+        // httpCtx->server->registerService(new RoleServiceImpl, RegisterRoleServiceRoutes);
+        if (!httpCtx->server->listen(serverConfig.http.addr, serverConfig.http.port))
+            qCritical() << "HTTP listen failed on" << serverConfig.http.addr << serverConfig.http.port;
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [httpThread, httpCtx]() {
+        if (httpCtx->server) {
+            QMetaObject::invokeMethod(httpCtx->server, [httpCtx]() {
+                delete httpCtx->server;   httpCtx->server = nullptr;
+                delete httpCtx->service;  httpCtx->service = nullptr;
+            }, Qt::BlockingQueuedConnection);
+        }
+        httpThread->quit();
+        httpThread->wait();
+        delete httpThread;
+    });
+    httpThread->start();
 #endif
+
+    // 独立线程运行 WebSocket 服务（监听 server.ws，如 7789），与主线程解耦
+    QThread *wsThread = new QThread();              // 不挂到 app 下，自行管理生命周期
+    WebSocketServer *wsServer = new WebSocketServer();
+    WebSocketServer::setInstance(wsServer);
+    wsServer->moveToThread(wsThread);
+    QObject::connect(wsThread, &QThread::started, wsServer, [wsServer, serverConfig]() {
+        wsServer->start(serverConfig.ws.addr, serverConfig.ws.port, serverConfig.ws.requireSubscribe);
+    });
+    // 退出：先在 WS 线程内关闭 server 与所有 socket，再结束线程并等待，最后释放对象
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [wsThread, wsServer]() {
+        if (wsServer) {
+            QMetaObject::invokeMethod(wsServer, [wsServer]() { wsServer->stop(); },
+                                      Qt::BlockingQueuedConnection);
+        }
+        wsThread->quit();
+        wsThread->wait();
+        delete wsServer;
+        delete wsThread;
+    });
+    wsThread->start();
 
     //开启定时任务
     JobPanel::instance().deviceParam("*/10 * * * * *");
-    return app.exec();
+    int exitCode = app.exec();
+    // 等待线程池中的异步任务（如定时推送查询）收尾，避免退出时线程仍在等待
+    QThreadPool::globalInstance()->waitForDone(3000);
+    return exitCode;
 }

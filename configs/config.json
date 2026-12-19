@@ -7,7 +7,8 @@
                 },
                 "ws": {
                         "addr": "0.0.0.0",
-                        "port": 7789
+                        "port": 7789,
+                        "requireSubscribe": true
                 }
         },
         "data": {

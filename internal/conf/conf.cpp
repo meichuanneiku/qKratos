@@ -61,6 +61,7 @@ bool Config::load(const QString& inputPath)
     auto ws = server["ws"].toObject();
     m_server.ws.addr = ws["addr"].toString("0.0.0.0");
     m_server.ws.port = ws["port"].toInt(7777);
+    m_server.ws.requireSubscribe = ws["requireSubscribe"].toBool(true);
 
 
     qInfo() << "HTTP Server:" << m_server.http.addr << ":" << m_server.http.port;
