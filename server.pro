@@ -70,26 +70,22 @@ DISTFILES += \
 INCLUDEPATH += $$PWD/third_party/jwt-cpp/include
 
 win32 {
-# 1. 强制向系统询问 g++ 的绝对路径
-FULL_CXX_RAW = $$system("where g++")
+# 直接指定 OpenSSL 根目录，不再通过 `where g++` 反推（避免 qmake 执行外部命令取错编译器/卡顿）。
+# 按目标架构区分：64 位用 mingw730_64，32 位用 mingw730。
+# 如与你的实际安装结构不同，改这里的 OPENSSL_ROOT 即可。
+QT_PREFIX_PATH = $$[QT_INSTALL_PREFIX]
+QT_ROOT_DIR1 = $$dirname(QT_PREFIX_PATH)
+QT_ROOT_DIR2 = $$dirname(QT_ROOT_DIR1)
+QT_TOOLS_ROOT = $$QT_ROOT_DIR2/Tools
+contains(QT_ARCH, x86_64) {
+    OPENSSL_ROOT = $${QT_TOOLS_ROOT}/mingw730_64/opt
+} else {
+    OPENSSL_ROOT = $${QT_TOOLS_ROOT}/mingw730/opt
+}
 
-# 2. 处理路径格式 (非常重要！)
-FULL_CXX_PATH = $$member(FULL_CXX_RAW, 0)
-FULL_CXX_PATH = $$replace(FULL_CXX_PATH, \\\\, /)
-
-# 4. 开始推导目录
-COMPILER_BIN = $$dirname(FULL_CXX_PATH)
-TOOLCHAIN_ROOT = $$dirname(COMPILER_BIN)
-
-# 5. 拼接 OpenSSL 路径
-OPENSSL_LIB_PATH = $$TOOLCHAIN_ROOT/opt/lib
-OPENSSL_INC_PATH = $$TOOLCHAIN_ROOT/opt/include
-OPENSSL_BIN_PATH = $$TOOLCHAIN_ROOT/opt/bin
-
-# 4. 应用配置
-INCLUDEPATH += $$OPENSSL_INC_PATH
-LIBS += -L$$OPENSSL_LIB_PATH -lssl -lcrypto -lws2_32 -lcrypt32
-LIBS += -L$$OPENSSL_BIN_PATH -leay32
+INCLUDEPATH += $${OPENSSL_ROOT}/include
+LIBS += -L$${OPENSSL_ROOT}/lib -lssl -lcrypto -lws2_32 -lcrypt32
+LIBS += -L$${OPENSSL_ROOT}/bin -leay32
 }
 
 INCLUDEPATH += $$PWD/third_party/casbin-cpp/include
