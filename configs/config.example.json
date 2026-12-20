@@ -12,6 +12,9 @@
                         "requireSubscribe": true
                 }
         },
+        "cors": {
+                "allowOrigins": ["*"]
+        },
         "data": {
                 "mysql": {
                         "host": "127.0.0.1",
@@ -72,6 +75,7 @@
                 "role2": "XXGY.YHGL_JSB_2",
                 "fun": "XXGY.YHGL_FWKZ",
                 "fun2": "XXGY.YHGL_FWKZ_2",
-                "fxtb": "XXGY.FXTB"
+                "fxtb": "XXGY.FXTB",
+                "deviceParam": "XXGY.SJGL_LLCX"
         }
 }

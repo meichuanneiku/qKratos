@@ -97,30 +97,6 @@ QueryResult UserRepo::FindByName(const int &systemId, const QString &name) const
     return qResult;
 }
 
-QueryResult UserRepo::FindByNameAndPassword(const int &systemId, const QString &name, const QString &password) const
-{
-    QueryResult qResult;
-    QString sql = QString("select a.YHID, c.JSMC, c.QX "
-                          "from %1 a left join %2 c on a.JSID=c.JSID")
-            .arg(userTable(systemId)).arg(roleTable(systemId));
-
-    sql += " where YHMC = ? AND PASSWORD = ?";
-
-    QSqlQuery query(DataBaseManager::instance()->db(systemId));
-    query.prepare(sql);
-    query.addBindValue(name);
-    query.addBindValue(password);
-
-    if (!query.exec() || !query.next()) {
-        qWarning() << QString("[%1]Select query failed:%2").arg(sql, query.lastError().text());
-        qResult.errorCode = UnknownError;
-        qResult.errorMessage = query.lastError().text();
-        return qResult;
-    }
-
-    qResult.query = query;
-    return qResult;
-}
 
 QueryResult UserRepo::ListUsers(const int &systemId, const QString &fxtid, const QString &jsid,
                                 const QString &zxzt, const QString &yhmc,
@@ -194,12 +170,12 @@ QueryResult UserRepo::deviceParamPush(const int &SJJG, const int &index, const Q
 
     QString sql = QString(R"(
         SELECT XHDID, MS, CJSJ AS time, DQZ AS value
-        FROM XXGY.SJGL_LLCX
+        FROM %2
         WHERE XHDID IN (%1)
           AND CJSJ >= DATEADD(MINUTE, ?, ?)
           AND CJSJ <= ?
         ORDER BY XHDID, CJSJ ASC
-    )").arg(inClause);
+    )").arg(inClause).arg(Config::instance()->tables().deviceParam);
 
     QSqlQuery query(DataBaseManager::instance()->db(1));
     query.prepare(sql);

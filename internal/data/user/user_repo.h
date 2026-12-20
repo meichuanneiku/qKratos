@@ -28,7 +28,6 @@ public:
 
     QueryResult FindByName(const int& systemId, const QString& name) const;
 
-    QueryResult FindByNameAndPassword(const int& systemId, const QString& name, const QString &password) const;
 
     QueryResult ListUsers(const int& systemId, const QString& fxtid,const QString& jsid,
                           const QString& zxzt, const QString& yhmc,

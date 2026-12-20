@@ -106,14 +106,6 @@ int main(int argc, char *argv[])
         qInfo() << "Thread pool maxThreadCount =" << serverConfig.maxThreadCount;
     }
 
-#if HTTPSERVER_INSTANCE
-    HttpServer::instance().init(serverConfig.http.timeout);
-    HttpServer::instance().registerService(new UserServiceImpl, RegisterUserServiceRoutes);
-    if(!HttpServer::instance().listen(serverConfig.http.addr, serverConfig.http.port)){
-        return -1;
-    }
-
-#else
     // HTTP 服务放到独立线程：主线程只跑事件循环/定时调度/WS 协调，不被 HTTP 业务阻塞
     struct HttpContext {
         HttpServer *server = nullptr;
@@ -145,7 +137,6 @@ int main(int argc, char *argv[])
         delete httpThread;
     });
     httpThread->start();
-#endif
 
     // 独立线程运行 WebSocket 服务（监听 server.ws，如 7789），与主线程解耦
     QThread *wsThread = new QThread();
@@ -167,8 +158,15 @@ int main(int argc, char *argv[])
     });
     wsThread->start();
 
-    //开启定时任务
-    JobPanel::instance().deviceParam("*/10 * * * * *");
+    // 开启定时任务（按配置 configs 中的 cron 数组注册，替代硬编码表达式）
+    for (const auto& c : Config::instance()->cronList()) {
+        if (c.jobName == QStringLiteral("deviceParam")) {
+            JobPanel::instance().deviceParam(c.cronExpr);
+        } else {
+            qWarning() << "未知的定时任务:" << c.jobName;
+        }
+    }
+
     int exitCode = app.exec();
     // 等待线程池中的异步任务（如定时推送查询）收尾，避免退出时线程仍在等待
     QThreadPool::globalInstance()->waitForDone(3000);

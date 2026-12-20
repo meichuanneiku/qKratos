@@ -30,8 +30,6 @@ public:
                                 const QString &dlcsCondition, const int &dlcs,
                                 const int &page, const int &pageSize);
 
-    //测试web推送
-    QJsonObject pollAndPush(const QJsonObject &doc);
 
     // ===== Protobuf（Content-Type: application/x-protobuf）=====
     QHttpServerResponse GetUserProto(const RequestData& req);

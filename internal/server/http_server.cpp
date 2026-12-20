@@ -1,34 +1,33 @@
 #include "http_server.h"
 #include "../pkg/middleware/auth.h"
+#include "../conf/conf.h"
 #include "../../cmd/server/appcontext.h"
 
 
 using namespace qKratos::Middleware;
 
-#if HTTPSERVER_INSTANCE
-void HttpServer::init(const int &timeout)
+// 根据配置的 CORS 白名单解析应回显的 Access-Control-Allow-Origin。
+// 含 "*" 或未配置 → 任意来源；否则仅当请求 Origin 命中白名单时回显该 Origin。
+static QByteArray resolveCorsOrigin(const QHttpServerRequest& req)
 {
-    m_server.afterRequest([timeout](QHttpServerResponse&& resp, const QHttpServerRequest&req) {
-        // 允许的源 / 请求头 / 方法
-        resp.setHeader("Access-Control-Allow-Origin", "*");
-        resp.setHeader("Access-Control-Allow-Headers", "*");
-        resp.setHeader("Access-Control-Allow-Methods", "*");
+    const QStringList allow = Config::instance()->server().allowOrigins;
+    if (allow.isEmpty() || allow.contains(QStringLiteral("*")))
+        return QByteArrayLiteral("*");
 
-        QHttpServerResponse r = std::move(resp);
-
-        // 鉴权已下沉到各 route handler 入口（authenticate），此处只做日志 + 统一封装 + Recovery
-        r = loggingMiddleware(std::move(r), req);   // Logging
-        r = responseMiddleware(std::move(r), req);  // 统一格式 + Recovery
-        return r;
-    });
+    const QString origin = QString::fromUtf8(req.value("Origin"));
+    if (!origin.isEmpty() && allow.contains(origin, Qt::CaseInsensitive))
+        return origin.toUtf8();
+    return QByteArray();
 }
-#else
+
 HttpServer::HttpServer(const int &timeout, QObject *parent): QObject(parent)
 {
-    m_server.afterRequest([timeout](QHttpServerResponse&& resp, const QHttpServerRequest&req) {
-
-        // 允许的源 / 请求头 / 方法
-        resp.setHeader("Access-Control-Allow-Origin", "*");
+    Q_UNUSED(timeout);
+    m_server.afterRequest([](QHttpServerResponse&& resp, const QHttpServerRequest&req) {
+        // CORS（来源按配置白名单解析，其余头/方法放开）
+        const QByteArray origin = resolveCorsOrigin(req);
+        if (!origin.isEmpty())
+            resp.setHeader("Access-Control-Allow-Origin", origin);
         resp.setHeader("Access-Control-Allow-Headers", "*");
         resp.setHeader("Access-Control-Allow-Methods", "*");
 
@@ -40,7 +39,6 @@ HttpServer::HttpServer(const int &timeout, QObject *parent): QObject(parent)
         return r;
     });
 }
-#endif
 
 HttpServer::~HttpServer() = default;
 
@@ -49,7 +47,7 @@ bool HttpServer::listen(const QString &address, const quint16 &port)
     if (!m_server.listen(QHostAddress(address), port)) {
         return false;
     }
-    qDebug() << QString(" Running on http://%2:%1").arg(port).arg(address);
+    qDebug() << QString(" Running on http://%1:%2").arg(address).arg(port);
     return true;
 }
 

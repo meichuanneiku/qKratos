@@ -1,9 +1,9 @@
 #include "conf.h"
 
 #include <QFile>
-//#include <QYamlParser>        // 需要第三方 qyaml，或者直接用 QJson（下面用 QJson 版）
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QJsonValue>
 #include <QDebug>
 #include <QFileInfo>
@@ -101,6 +101,13 @@ bool Config::load(const QString& inputPath)
     m_server.ws.port = ws["port"].toInt(7777);
     m_server.ws.requireSubscribe = ws["requireSubscribe"].toBool(true);
 
+    // CORS 允许来源（缺省 ["*"]）
+    m_server.allowOrigins.clear();
+    for (const auto& v : root["cors"].toObject()["allowOrigins"].toArray())
+        m_server.allowOrigins << v.toString();
+    if (m_server.allowOrigins.isEmpty())
+        m_server.allowOrigins << QStringLiteral("*");
+
 
     qInfo() << "HTTP Server:" << m_server.http.addr << ":" << m_server.http.port;
 
@@ -149,7 +156,7 @@ bool Config::load(const QString& inputPath)
     m_auth.jwtKey = envOverride("QKRATOS_JWT_KEY", authObj["jwtKey"].toString());
     m_auth.expires = authObj["expires"].toVariant().toLongLong();
 
-    // 日志配置（此前遗漏解析：导致 logDir 为空、maxSize=0，日志写入异常）
+    // 日志配置
     auto logObj = root["log"].toObject();
     m_log.logDir = logObj["logDir"].toString("logs");
     m_log.prefix = logObj["prefix"].toString("app");
@@ -157,6 +164,17 @@ bool Config::load(const QString& inputPath)
     m_log.logLevel = logObj["logLevel"].toString("QtDebugMsg");
     m_log.consoleOutput = logObj["consoleOutput"].toBool(true);
     m_log.async = logObj["async"].toBool(false);
+
+    // 定时任务配置（cron 数组）
+    m_cronList.clear();
+    for (const auto& v : root["cron"].toArray()) {
+        auto o = v.toObject();
+        Cron c;
+        c.jobName = o["jobName"].toString();
+        c.cronExpr = o["cronExpr"].toString();
+        if (!c.jobName.isEmpty() && !c.cronExpr.isEmpty())
+            m_cronList << c;
+    }
 
     auto tableObj = root["table"].toObject();
     m_tables.user = tableObj["user"].toString("XXGY.YHGL_USER");
@@ -166,6 +184,7 @@ bool Config::load(const QString& inputPath)
     m_tables.fun = tableObj["fun"].toString("XXGY.YHGL_FWKZ");
     m_tables.fun2 = tableObj["fun2"].toString("XXGY.YHGL_FWKZ_2");
     m_tables.fxtb = tableObj["fxtb"].toString("XXGY.FXTB");
+    m_tables.deviceParam = tableObj["deviceParam"].toString("XXGY.SJGL_LLCX");
 
     qInfo() << "Config loaded successfully";
     return true;

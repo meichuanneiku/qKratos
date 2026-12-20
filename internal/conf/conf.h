@@ -4,6 +4,7 @@
 
 #include <QString>
 #include <QList>
+#include <QStringList>
 
 struct ServerConfig {
     struct Server {
@@ -17,6 +18,9 @@ struct ServerConfig {
     Server ws;
 
     int maxThreadCount = 0;   // 线程池最大线程数（<=0 表示用默认，即 CPU 核数）
+
+    // CORS 允许来源；含 "*" 表示任意来源（开发默认），生产建议配置具体域名
+    QStringList allowOrigins{QStringLiteral("*")};
 };
 
 // Data配置结构
@@ -79,6 +83,7 @@ struct TableConfig {
     QString fun;
     QString fun2;
     QString fxtb;
+    QString deviceParam;   // 设备参数推送表（原硬编码 XXGY.SJGL_LLCX）
 };
 
 class Config
@@ -86,7 +91,7 @@ class Config
 public:
     static Config* instance();
 
-    bool load(const QString& inputPath = "configs/config.yaml");
+    bool load(const QString& inputPath = "configs/config.json");
     const ServerConfig& server() const { return m_server; }
     const DataConfig& data() const { return m_data; }
     const QString& casbinPath() const { return m_casbinPath; }

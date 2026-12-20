@@ -63,7 +63,7 @@ void RegisterUserServiceRoutes(QHttpServer& server, UserServiceImpl* impl)
                  [impl](const QHttpServerRequest& req) {
         if (auto fail = authenticate(req)) return std::move(*fail);
         RequestData rd = RequestData::from(req);
-        return impl->Login(rd.headers.value("systemId").toInt(), rd);
+        return impl->Login(rd.headers.value("systemid").toInt(), rd);
     });
 
     // 获取用户列表接口：POST /api/v1/user/list
@@ -71,7 +71,7 @@ void RegisterUserServiceRoutes(QHttpServer& server, UserServiceImpl* impl)
                  [impl](const QHttpServerRequest& req) {
         if (auto fail = authenticate(req)) return std::move(*fail);
         RequestData rd = RequestData::from(req);
-        return impl->UserList(rd.headers.value("systemId").toInt(), rd);
+        return impl->UserList(rd.headers.value("systemid").toInt(), rd);
     });
 
     // ===== Protobuf 版接口 =====

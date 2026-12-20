@@ -6,7 +6,6 @@
 QT -= gui
 
 QT += core network httpserver sql concurrent websockets
-QT += concurrent
 
 TARGET = qratos-server
 
@@ -14,7 +13,6 @@ CONFIG += c++17 console
 CONFIG -= app_bundle
 
 DEFINES += QT_DEPRECATED_WARNINGS
-DEFINES -= HTTPSERVER_INSTANCE
 
 SOURCES += \
         api/user/v1/user_route.cpp \

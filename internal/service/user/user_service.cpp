@@ -205,17 +205,6 @@ QHttpServerResponse UserServiceImpl::UserList(const int &systemId, const QString
     return JsonResponse(userList.data);
 }
 
-QJsonObject UserServiceImpl::pollAndPush(const QJsonObject &doc)
-{
-    int SJJG = doc["params"]["SJJG"].toInt();
-    QStringList xhdIdList;
-    for (const auto &val : doc["params"]["XHDIDLB"].toArray()) {
-        xhdIdList << val.toString();
-    }
-    Q_UNUSED(SJJG);
-    Q_UNUSED(xhdIdList);
-    return {};
-}
 
 QHttpServerResponse UserServiceImpl::GetUserProto(const RequestData& req)
 {
