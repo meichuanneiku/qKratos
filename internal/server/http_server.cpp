@@ -16,12 +16,12 @@ void HttpServer::init(const int &timeout)
 
         QHttpServerResponse r = std::move(resp);
 
-        r = authMiddleware()(std::move(r), req);  // Auth
+        // 鉴权已下沉到各 route handler 入口（authenticate），此处只做日志 + 统一封装 + Recovery
+        r = loggingMiddleware(std::move(r), req);   // Logging
         r = responseMiddleware(std::move(r), req);  // 统一格式 + Recovery
         return r;
     });
 }
-
 #else
 HttpServer::HttpServer(const int &timeout, QObject *parent): QObject(parent)
 {
@@ -34,8 +34,8 @@ HttpServer::HttpServer(const int &timeout, QObject *parent): QObject(parent)
 
         QHttpServerResponse r = std::move(resp);
 
-        r = authMiddleware()(std::move(r), req);  // Auth
-        r = loggingMiddleware(std::move(r), req);  // Logging
+        // 鉴权已下沉到各 route handler 入口（authenticate），此处只做日志 + 统一封装 + Recovery
+        r = loggingMiddleware(std::move(r), req);   // Logging
         r = responseMiddleware(std::move(r), req);  // 统一格式 + Recovery
         return r;
     });

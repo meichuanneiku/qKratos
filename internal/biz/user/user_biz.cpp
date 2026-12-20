@@ -29,9 +29,9 @@ QJsonObject UserBiz::GetUser(const int& systemId, QString condition)
     }
     QSqlQuery userInfo = qResult.query;
     QJsonObject user;
-    user["YHID"] = userInfo.value(0).toString();
-    user["YHMC"] = userInfo.value(3).toString();
-    user["ZXZT"] = userInfo.value(4).toBool();
+    user["YHID"] = userInfo.value("YHID").toString();
+    user["YHMC"] = userInfo.value("YHMC").toString();
+    user["ZXZT"] = userInfo.value("ZXZT").toString();
     return user;
 }
 
@@ -44,9 +44,9 @@ QJsonObject UserBiz::FindById(const int& systemId, QString id)
     }
     QSqlQuery userInfo = qResult.query;
 
-    user["YHID"] = userInfo.value(0).toString();
-    user["YHMC"] = userInfo.value(3).toString();
-    user["ZXZT"] = userInfo.value(4).toBool();
+    user["YHID"] = userInfo.value("YHID").toString();
+    user["YHMC"] = userInfo.value("YHMC").toString();
+    user["ZXZT"] = userInfo.value("ZXZT").toString();
 
     return user;
 }
@@ -61,9 +61,9 @@ QJsonObject UserBiz::ListUsers(const int& systemId, const QString& page)
     QJsonArray users;
     while (result.next()) {
         QJsonObject u;
-        u["YHID"] = result.value(0).toString();
-        u["YHMC"] = result.value(3).toString();
-        u["ZXZT"] = result.value(4).toBool();
+        u["YHID"] = result.value("YHID").toString();
+        u["YHMC"] = result.value("YHMC").toString();
+        u["ZXZT"] = result.value("ZXZT").toString();
         users.append(u);
     }
     QJsonObject data;
@@ -98,7 +98,7 @@ JsonObjectResult UserBiz::UserLogin(const int& systemId, const QString &name, co
     QSqlQuery loginInfo = loginResult.query;
     QString storedHash = loginInfo.value("PASSWORD").toString();
     if(storedHash != passwordHash){
-        qCritical()<<"用户密码错误";
+        qWarning()<<"用户密码错误";
         result.errorCode = UserNotFound;
         return result;
     }
@@ -106,9 +106,9 @@ JsonObjectResult UserBiz::UserLogin(const int& systemId, const QString &name, co
 
     // 3. 签发 JWT
     Claims claims;
-    claims.sub = loginInfo.value(0).toString();                    // 用户ID
+    claims.sub = loginInfo.value("YHID").toString();               // 用户ID
     claims.name = name;
-    claims.roles = QStringList() <<loginInfo.value(1).toString();
+    claims.roles = QStringList() << loginInfo.value("JSMC").toString();   // 角色名称（按列名取值，避免误取密码列）
 
     claims.roleId = 0;
     claims.departmentId = 0;
@@ -123,7 +123,7 @@ JsonObjectResult UserBiz::UserLogin(const int& systemId, const QString &name, co
         {"user_id", claims.sub},
         {"name",    claims.name},
         {"roles",   QJsonArray::fromStringList(claims.roles)},
-        {"qx",   loginInfo.value(2).toString()}
+        {"qx",   loginInfo.value("QX").toString()}
     };
 
     result.data = data;

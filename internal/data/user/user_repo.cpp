@@ -149,7 +149,7 @@ QueryResult UserRepo::ListUsers(const int &systemId, const QString &fxtid, const
 
     auto& tbl = Config::instance()->tables();
     QString sql = QString(
-                "SELECT a.DHFJ, a.DLCS, a.DLIP, a.DLSJ, a.FXTID, a.JSID, a.YHMC, a.ZXZT, "
+                "SELECT a.YHID, a.DHFJ, a.DLCS, a.DLIP, a.DLSJ, a.FXTID, a.JSID, a.YHMC, a.ZXZT, "
                 "       b.FXTMC, c.JSMC, c.QX, "
                 "       COUNT(*) OVER() AS total_records "
                 "FROM %1 a "

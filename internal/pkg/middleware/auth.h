@@ -4,6 +4,7 @@
 #include <QtHttpServer/qhttpserverrequest.h>
 #include <QVariant>
 #include <QThreadStorage>
+#include <optional>
 
 #include "../jwt/jwt.h"
 #include "../casbin/casbin_dm_adapter.h"
@@ -59,43 +60,40 @@ inline bool authWhitelist(QString path){
     return false;
 }
 
-// JWT 中间件（inline 实现，保持简洁）
-inline auto authMiddleware()
+// 鉴权：必须在业务 handler **之前** 调用（避免未授权请求先执行业务造成写库等副作用）。
+// 通过返回 std::nullopt；失败返回应直接回给客户端的响应（401/403）。
+// 通过时会在本线程设置 currentUser，供后续 RequestData::from 提取 claims。
+inline std::optional<QHttpServerResponse> authenticate(const QHttpServerRequest& req)
 {
-    return [](QHttpServerResponse&& resp, const QHttpServerRequest& req) -> QHttpServerResponse {
-            QString path = req.url().path();
+    const QString path = req.url().path();
 
-            // 公开接口清空
-//            if (path == "/api/v1/login" || path.startsWith("/api/v1/public/")) {
-            if (authWhitelist(path)) {
-                setCurrentUser(QVariant());
-                return std::move(resp);
-            }
+    // 公开接口：清空当前用户上下文后放行
+    if (authWhitelist(path)) {
+        setCurrentUser(QVariant());
+        return std::nullopt;
+    }
 
-            QString auth = req.value("Authorization");
-            if (!auth.startsWith("Bearer ", Qt::CaseInsensitive)) {
-                return Status(QHttpServerResponder::StatusCode::Unauthorized);
-            }
+    const QString auth = req.value("Authorization");
+    if (!auth.startsWith("Bearer ", Qt::CaseInsensitive)) {
+        return Status(QHttpServerResponder::StatusCode::Unauthorized);
+    }
 
-            QString token = auth.mid(7);
-            QVariant result = JwtHelper::verify(token);
-            if (!result.isValid()) {
-                return Status(Unauthorized);
-            }
+    const QString token = auth.mid(7);
+    QVariant result = JwtHelper::verify(token);
+    if (!result.isValid()) {
+        return Status(Unauthorized);
+    }
 
-            setCurrentUser(result);
+    setCurrentUser(result);
 
-            // Casbin 权限判断
-            Claims claims = result.value<Claims>();
-            QString userName = claims.name;
-            QString method = methodToString(req.method());
+    // Casbin 权限判断
+    const Claims claims = result.value<Claims>();
+    const QString method = methodToString(req.method());
+    if (!enforce(claims.name, path, method)) {
+        return Status(Forbidden);
+    }
 
-            if (!enforce(userName, path, method)) {
-                return Status(Forbidden);
-            }
-
-            return std::move(resp);
-        };
+    return std::nullopt;
 }
 
 } // namespace

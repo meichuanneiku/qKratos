@@ -158,12 +158,16 @@ private:
 
 #else
     ~Casbin(){
-        if(enforcer->IsAutoLoadingRunning())
+        if (enforcer && enforcer->IsAutoLoadingRunning())
             enforcer->StopAutoLoadPolicy();
     }
 private:
     Casbin() {
-        if (!DataBaseManager::instance()->db(1).isOpen()) return;
+        if (!DataBaseManager::instance()->db(1).isOpen()) {
+            // 达梦库未连接时无法加载策略：显式告警，避免出现"所有受保护接口静默 403"难以定位
+            qWarning() << "Casbin: 达梦库未连接，权限策略未加载，受保护接口将返回 403（请检查 dmsql 配置）";
+            return;
+        }
 
         auto adapter = std::make_shared<DmAdapter>();
         enforcer =  std::make_shared<casbin::SyncedEnforcer>(Config::instance()->casbinPath().toStdString(), adapter);
