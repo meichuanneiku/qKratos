@@ -2,49 +2,22 @@
 #include "../../conf/conf.h"
 
 #include <iostream>
+#include <QFileInfo>
 
 using namespace std;
 
 // 静态初始化
-//QDebugLogger* QDebugLogger::m_instance = nullptr;
 QMutex QDebugLogger::m_mutex;
 
-/*QDebugLogger* QDebugLogger::instance()
-{
-    if (!m_instance)
-        m_instance = new QDebugLogger();
-    return m_instance;
-}
-
-QDebugLogger::QDebugLogger() : QObject(parent),
-    m_logFile(nullptr),
-    m_textStream(nullptr),
-    m_logDir("logs"),
-    m_filePrefix(""),
-    m_maxSize(10 * 1024 * 1024),
-    m_logLevel(QtDebugMsg),
-    m_consoleOutput(false),
-    m_async(false),
-    m_loggerThread(nullptr)
-{
-    // 注册消息处理函数
-    qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &msg) {
-        QDebugLogger::instance()->handleMessage(type, context, msg);
-    });
-
-    // 新增：在应用启动时注册元类型
-    qRegisterMetaType<LogContext>("LogContext");
-    qRegisterMetaType<LogMessage>("LogMessage");
-}
-*/
 QDebugLogger::~QDebugLogger()
 {
     if (m_loggerThread) {
         m_loggerThread->stop();
         if (m_loggerThread->isRunning()) {
-            m_loggerThread->wait(5000); // 等待最多5秒
+            m_loggerThread->wait(5000); // 等待最多5秒（同时会 flush 队列中剩余日志）
         }
         delete m_loggerThread;
+        m_loggerThread = nullptr;
     }
 
     if (m_textStream)
@@ -68,7 +41,7 @@ void QDebugLogger::init()
         QDebugLogger::instance().handleMessage(type, context, msg);
     });
 
-    // 新增：在应用启动时注册元类型
+    // 在应用启动时注册元类型
     qRegisterMetaType<LogContext>("LogContext");
     qRegisterMetaType<LogMessage>("LogMessage");
 
@@ -100,10 +73,8 @@ void QDebugLogger::init()
         m_async = asyncEnabled;
 
         if (m_async) {
+            // 工作线程直接写盘，无需信号槽转发到主线程
             m_loggerThread = new LoggerThread(this);
-            // 使用Qt 5兼容的信号槽连接方式
-            connect(m_loggerThread, &LoggerThread::logMessageReady,
-                    this, &QDebugLogger::processLogMessage);
             m_loggerThread->start();
         }
     }
@@ -198,9 +169,6 @@ void QDebugLogger::setAsyncMode(bool async)
 
     if (m_async) {
         m_loggerThread = new LoggerThread(this);
-        // 关键修改：确保信号和槽参数类型完全匹配
-        connect(m_loggerThread, SIGNAL(logMessageReady(const LogMessage&)),
-                this, SLOT(processLogMessage(const LogMessage&)));
         m_loggerThread->start();
     }
 }
@@ -368,31 +336,48 @@ void QDebugLogger::processLogMessage(const LogMessage &msg)
     }
 }
 
-void LoggerThread::enqueueMessage(const LogMessage &msg) {
+// ===================== LoggerThread =====================
+
+bool LoggerThread::enqueueMessage(const LogMessage &msg) {
     QMutexLocker locker(&m_mutex);
+    // 队列上限，防止日志洪峰导致内存无限增长；溢出时丢弃（优先保留高等级日志）
+    static const int kMaxQueued = 10000;
+    if (m_messageQueue.size() >= kMaxQueued) {
+        if (msg.type < QtWarningMsg)
+            return false;   // 溢出时丢弃 Debug/Info
+    }
     m_messageQueue.enqueue(msg);
     m_condition.wakeOne();
+    return true;
 }
 
 void LoggerThread::stop() {
     QMutexLocker locker(&m_mutex);
     m_stop = true;
-    m_condition.wakeOne();
+    m_condition.wakeAll();
 }
 
 void LoggerThread::run() {
-    while(1) {
-        m_mutex.lock();
-        while (m_messageQueue.isEmpty() && !m_stop)
-            m_condition.wait(&m_mutex);
+    for (;;) {
+        QList<LogMessage> batch;
+        {
+            QMutexLocker locker(&m_mutex);
+            while (m_messageQueue.isEmpty() && !m_stop)
+                m_condition.wait(&m_mutex);
 
-        if (m_stop)
-            break;
+            if (m_stop && m_messageQueue.isEmpty())
+                break;
 
-        LogMessage msg = m_messageQueue.dequeue();
-        m_mutex.unlock();
+            // 批量出队，减少锁竞争
+            static const int kMaxBatch = 256;
+            while (!m_messageQueue.isEmpty() && batch.size() < kMaxBatch)
+                batch.append(m_messageQueue.dequeue());
+        }
 
-        //发送输出日志信息信号
-        emit logMessageReady(msg);
-    };
+        // 在日志线程内直接写盘（不经主线程）
+        for (const LogMessage &msg : batch) {
+            if (m_owner)
+                m_owner->processLogMessage(msg);
+        }
+    }
 }

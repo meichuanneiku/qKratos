@@ -3,11 +3,21 @@
 #include <QJsonDocument>
 #include <QDebug>
 #include <QtConcurrent>
+#include <QThreadPool>
 #include <QMetaObject>
 
 #include "../../../internal/server/websocket_server.h"
 #include "../../../internal/biz/user/user_biz.h"
-#include "../../../internal/data/data.h"
+
+// 专用单线程池：定时推送串行执行、复用同一工作线程（从而复用其线程本地 DB 连接），
+// 避免每轮重建连接，也避免多个线程各自占用一条连接。
+static QThreadPool* deviceParamPool()
+{
+    static QThreadPool pool;
+    static const bool inited = []() { pool.setMaxThreadCount(1); return true; }();
+    Q_UNUSED(inited);
+    return &pool;
+}
 
 void JobPanel::deviceParam(QString cronExpr)
 {
@@ -21,12 +31,17 @@ void JobPanel::deviceParam(QString cronExpr)
 
     m_sDeviceParamId = scheduler->addJob(cronExpr.toStdString(), [=]() {
         // 线程池异步执行 DB 查询；WebSocket 发送经 WebSocketServer 切回其所属线程，线程安全
-        QtConcurrent::run([=]() {
+        QtConcurrent::run(deviceParamPool(), [=]() {
             WebSocketServer* ws = WebSocketServer::instance();
             if (!ws) return;
 
             const auto clients = ws->snapshot();
-            qDebug() << "ws client count =" << clients.size();
+            // 仅在客户端数量变化时打印，避免每 10 秒刷屏
+            static int s_lastClientCount = -1;
+            if (clients.size() != s_lastClientCount) {
+                qDebug() << "ws client count =" << clients.size();
+                s_lastClientCount = clients.size();
+            }
 
             for (const auto& item : clients) {
                 QWebSocket* client = item.first;
@@ -51,8 +66,8 @@ void JobPanel::deviceParam(QString cronExpr)
                 ws->sendText(client, QJsonDocument(response).toJson(QJsonDocument::Compact));
             }
 
-            // 清理本(池)线程创建的线程本地 DB 连接，避免退出时被主线程跨线程销毁 socket
-            DataBaseManager::instance()->cleanupThreadConnections();
+            // 不再每轮 cleanupThreadConnections：连接由本单线程池工作线程长期持有并复用，
+            // 退出时随线程池/QThreadStorage 一并释放。
         });
     });
 }

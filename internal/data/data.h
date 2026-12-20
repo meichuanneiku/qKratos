@@ -7,6 +7,7 @@
 #include <QDebug>
 #include <QThreadStorage>
 #include <QAtomicInt>
+#include <QHash>
 
 struct Data {
     QSqlDatabase db;
@@ -42,10 +43,16 @@ private:
 
     static DataBaseManager* m_instance;
 
+    // 按 systemId 判断该库是否已配置启用
+    bool isEnabled(int systemId) const;
+    // 主线程使用的全局连接（引用，未启用/未打开时调用方需自行判断 isOpen）
+    QSqlDatabase& globalDb(int systemId);
+
     Data m_data;
 
-    // 线程本地连接缓存，每个线程独立连接
-    mutable QThreadStorage<QSqlDatabase> m_threadLocalDb;
+    // 线程本地连接缓存：每个线程、每个 systemId 各自独立一条连接
+    // （此前为单槽 QThreadStorage<QSqlDatabase>，同线程切换多库会互相覆盖并导致连接计数泄漏）
+    QThreadStorage<QHash<int, QSqlDatabase>> m_threadLocalDb;
     QSqlDatabase createConnection(int systemId) const;
 
     // 连接计数器

@@ -11,7 +11,7 @@
 #include <QQueue>
 #include <QThread>
 #include <QWaitCondition>
-#include <QMetaType>  // 新增：元对象系统头文件
+#include <QMetaType>
 
 // 存储必要的日志上下文信息
 struct LogContext {
@@ -37,28 +37,30 @@ struct LogMessage {
         : type(t), context(ctx), message(msg) {}
 };
 
-// 新增：声明LogMessage为元类型
 Q_DECLARE_METATYPE(LogContext)
 Q_DECLARE_METATYPE(LogMessage)
 
+class QDebugLogger;
+
+// 异步日志工作线程：从队列批量取消息并**直接写盘**（不再经信号槽转发到主线程，
+// 避免把磁盘 IO 压到主线程，导致高并发下事件循环被拖慢）。
 class LoggerThread : public QThread
 {
     Q_OBJECT
 public:
-    explicit LoggerThread(QObject *parent = nullptr) : QThread(parent), m_stop(false) {}
+    explicit LoggerThread(QDebugLogger *owner, QObject *parent = nullptr)
+        : QThread(parent), m_owner(owner), m_stop(false) {}
     ~LoggerThread() override { stop(); wait(); }
 
-    void enqueueMessage(const LogMessage &msg);
+    bool enqueueMessage(const LogMessage &msg);
 
     void stop();
-
-signals:
-    void logMessageReady(const LogMessage &msg);
 
 protected:
     void run() override;
 
 private:
+    QDebugLogger *m_owner = nullptr;
     QQueue<LogMessage> m_messageQueue;
     mutable QMutex m_mutex;
     QWaitCondition m_condition;
@@ -68,6 +70,7 @@ private:
 class QDebugLogger : public QObject
 {
     Q_OBJECT
+    friend class LoggerThread;   // 允许工作线程直接调用 processLogMessage 写盘
 public:
     static QDebugLogger& instance(){
         static QDebugLogger logger;
@@ -76,13 +79,7 @@ public:
     ~QDebugLogger();
 
     /**
-     * @brief init              初始化日志系统
-     * @param logDir            日志保存路径
-     * @param prefix            日志名称前缀
-     * @param maxSize           日志文件大小最大值
-     * @param logLevel          日志输出最小级别
-     * @param consoleOutput     是否输出到控制台
-     * @param async             是否同步
+     * @brief init              初始化日志系统（读取 Config::log()）
      */
     void init();
 
@@ -108,12 +105,12 @@ private slots:
     // 处理日志消息
     void handleMessage(QtMsgType type, const QMessageLogContext &context, const QString &msg);
 
-    // 实际处理日志写入（可在工作线程中调用）
+    // 实际处理日志写入（同步模式在主线程、异步模式在工作线程中调用）
     void processLogMessage(const LogMessage &msg);
 
 private:
     QDebugLogger() = default;
-//    QDebugLogger(const QDebugLogger&) = delete;
+    QDebugLogger(const QDebugLogger&) = delete;
     QDebugLogger& operator=(const QDebugLogger&) = delete;
 
     // 确保日志目录存在
@@ -132,21 +129,20 @@ private:
     void outputToConsole(const QString &logMsg);
 
 private:
-    static QDebugLogger* m_instance;
     static QMutex m_mutex;
 
-    QFile* m_logFile;
-    QTextStream* m_textStream;
+    QFile* m_logFile = nullptr;
+    QTextStream* m_textStream = nullptr;
     QString m_logDir;
     QString m_filePrefix;
-    qint64 m_maxSize;
-    QtMsgType m_logLevel;
+    qint64 m_maxSize = 10 * 1024 * 1024;
+    QtMsgType m_logLevel = QtDebugMsg;
     QString m_currentFileName;
-    bool m_consoleOutput;
-    bool m_async;
+    bool m_consoleOutput = false;
+    bool m_async = false;
 
-    LoggerThread* m_loggerThread = 0;
+    LoggerThread* m_loggerThread = nullptr;
 };
 
 
-#endif // QDEBUGLOGGER_H
+#endif

@@ -1,6 +1,7 @@
 #include "data.h"
 #include "../conf/conf.h"
 #include <QThread>
+#include <QCoreApplication>
 #include <QAtomicInt>
 #include <QDebug>
 
@@ -60,6 +61,24 @@ DataBaseManager::DataBaseManager() : m_activeConnections(0)
         m_data.mysqldb.setHostName(conf.mysql.host);
         m_data.mysqldb.setUserName(conf.mysql.user);
         m_data.mysqldb.setPassword(conf.mysql.password);
+    }
+}
+
+bool DataBaseManager::isEnabled(int systemId) const
+{
+    switch (systemId) {
+    case 1:  return m_dmEnabled;
+    case 2:  return m_pgEnabled;
+    default: return m_mysqlEnabled;
+    }
+}
+
+QSqlDatabase& DataBaseManager::globalDb(int systemId)
+{
+    switch (systemId) {
+    case 1:  return m_data.db;
+    case 2:  return m_data.pgdb;
+    default: return m_data.mysqldb;
     }
 }
 
@@ -151,25 +170,24 @@ QSqlDatabase DataBaseManager::createConnection(int systemId) const
 QSqlDatabase DataBaseManager::db(int systemId)
 {
     // 该库未在 config 中配置启用时，直接返回无效连接（不创建线程本地连接）
-    const bool enabled = (systemId == 1) ? m_dmEnabled
-                       : (systemId == 2) ? m_pgEnabled
-                                         : m_mysqlEnabled;
-    if (!enabled)
+    if (!isEnabled(systemId))
         return QSqlDatabase();
 
-    // 非主线程使用线程本地连接（QThreadStorage 自动管理生命周期）
-    if (m_threadLocalDb.hasLocalData()) {
-        QSqlDatabase& cached = m_threadLocalDb.localData();
-        if (cached.isOpen()) return cached;
+    // 主线程：复用启动时建立的全局连接。
+    // 关键：QSqlDatabase 不可跨线程使用，故只有主线程才允许返回 m_data.* 全局连接，
+    // 工作线程（HTTP/WS/线程池/Casbin）一律走各自的线程本地连接。
+    QCoreApplication* app = QCoreApplication::instance();
+    if (app && QThread::currentThread() == app->thread()) {
+        QSqlDatabase& g = globalDb(systemId);
+        return g.isOpen() ? g : QSqlDatabase();
     }
 
-    // 主线程且已有连接，直接返回原始连接
-    if (!m_threadLocalDb.hasLocalData()) {
-        switch (systemId) {
-        case 1:  if (m_data.db.isOpen()) return m_data.db; break;
-        case 2:  if (m_data.pgdb.isOpen()) return m_data.pgdb; break;
-        default: if (m_data.mysqldb.isOpen()) return m_data.mysqldb; break;
-        }
+    // 非主线程：线程本地连接（按 systemId 分槽，同线程多库互不覆盖）
+    if (m_threadLocalDb.hasLocalData()) {
+        auto& map = m_threadLocalDb.localData();
+        auto it = map.find(systemId);
+        if (it != map.end() && it->isOpen())
+            return it.value();
     }
 
     // 检查连接数限制
@@ -187,7 +205,7 @@ QSqlDatabase DataBaseManager::db(int systemId)
     m_activeConnections.ref();
     QSqlDatabase conn = createConnection(systemId);
     if (conn.isOpen()) {
-        m_threadLocalDb.setLocalData(conn);
+        m_threadLocalDb.localData().insert(systemId, conn);
     } else {
         m_activeConnections.deref();
     }
@@ -206,13 +224,20 @@ int DataBaseManager::maxConnections() const
     if (m_mysqlEnabled) max = qMax(max, pConf->data().mysql.maxConnections);
     return max > 0 ? max : 10;
 }
+
 void DataBaseManager::cleanupThreadConnections()
 {
     // 必须在“连接所属线程”内调用：先释放本地句柄，再按命名规则移除连接，
     // 使连接的 QTcpSocket/QNativeSocketEngine 在本线程内销毁。
     if (m_threadLocalDb.hasLocalData()) {
-        m_threadLocalDb.setLocalData(QSqlDatabase());
-        m_activeConnections.deref();
+        auto& map = m_threadLocalDb.localData();
+        for (auto it = map.begin(); it != map.end(); ++it) {
+            if (it.value().isOpen())
+                it.value().close();
+            m_activeConnections.deref();
+        }
+        map.clear();
+        m_threadLocalDb.setLocalData(QHash<int, QSqlDatabase>());
     }
 
     const QString prefix = QString("thread_%1_").arg(
