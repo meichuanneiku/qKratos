@@ -99,3 +99,9 @@ INCLUDEPATH += $$PWD/third_party/cron-cpp/include
 # 自动编译 QProto* 封装类、生成并编译 api 下所有 .proto，链接内置 libprotobuf。
 # ============================================================================
 include($$PWD/third_party/qprotobuf/qprotobuf.pri)
+# ============================================================================
+# rapidYAML 集成（YAML 配置解析，header-only 单头模式）
+# 头文件缺失时该 pri 为空操作，项目仍可编译；放置说明见
+# third_party/rapidyaml/rapidyaml/README.txt
+# ============================================================================
+include($$PWD/third_party/rapidyaml/rapidyaml.pri)

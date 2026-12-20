@@ -1,0 +1,71 @@
+# qKratos 配置示例（YAML 版，等价于 config.example.json）
+server:
+  maxThreadCount: 0
+  http:
+    addr: 0.0.0.0
+    port: 8080
+    timeout: 2000
+  ws:
+    addr: 0.0.0.0
+    port: 7789
+    requireSubscribe: true
+
+cors:
+  allowOrigins: ["*"]
+
+data:
+  mysql:
+    host: 127.0.0.1
+    port: 3306
+    user: your-user
+    password: your-password
+    dbname: your-db
+    maxConnections: 20
+  postgresql:
+    host: 127.0.0.1
+    port: 5432
+    user: your-user
+    password: your-password
+    dbname: your-db
+    maxConnections: 20
+  dmsql:
+    host: 127.0.0.1
+    port: 5236
+    user: SYSDBA
+    password: your-password
+    dbname: DM8
+    driverType: QDM
+    maxConnections: 20
+  redis:
+    addr: 127.0.0.1:6379
+    password: ""
+    db: 0
+
+auth:
+  jwtKey: please-change-to-a-long-random-secret
+  expires: 259200
+
+casbin:
+  path: configs/authz/casbin_model.conf
+
+log:
+  logDir: logs
+  prefix: app
+  maxSize: "5 * 1024 * 1024"
+  logLevel: QtDebugMsg
+  consoleOutput: true
+  async: true
+
+cron:
+  - jobName: deviceParam
+    cronExpr: "*/10 * * * * *"
+
+table:
+  user: XXGY.YHGL_USER
+  user2: XXGY.YHGL_USER_2
+  role: XXGY.YHGL_JSB
+  role2: XXGY.YHGL_JSB_2
+  fun: XXGY.YHGL_FWKZ
+  fun2: XXGY.YHGL_FWKZ_2
+  fxtb: XXGY.FXTB
+  deviceParam: XXGY.SJGL_LLCX

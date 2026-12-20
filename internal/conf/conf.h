@@ -3,6 +3,7 @@
 
 
 #include <QString>
+#include <QByteArray>
 #include <QList>
 #include <QStringList>
 
@@ -91,6 +92,7 @@ class Config
 public:
     static Config* instance();
 
+    // 按扩展名分流：.json 走 QJsonDocument，.yaml/.yml 走 ryml（分离式，不经 QJsonObject 中间层）
     bool load(const QString& inputPath = "configs/config.json");
     const ServerConfig& server() const { return m_server; }
     const DataConfig& data() const { return m_data; }
@@ -105,6 +107,10 @@ public:
 private:
     static Config* m_instance;
     Config() = default;
+
+    bool loadFromJson(const QByteArray& text);
+    bool loadFromYaml(const QByteArray& text);
+
     ServerConfig m_server;
     DataConfig m_data;
     QString m_casbinPath;
